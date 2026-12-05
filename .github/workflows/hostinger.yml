@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [index.html, mori.svg]
+    paths: [index.html, mori.svg, .github/workflows/hostinger.yml]
 permissions:
   contents: read
 concurrency:
@@ -28,8 +28,9 @@ jobs:
           from pathlib import Path
           from uuid import uuid4
           required = ["FTP_HOST", "FTP_USERNAME", "FTP_PASSWORD"]
-          if any(not os.environ.get(k) for k in required):
-              raise SystemExit("Configura los tres secretos FTPS de Hostinger para este repositorio.")
+          missing = [k for k in required if not os.environ.get(k)]
+          if missing:
+              raise SystemExit("Faltan secretos en GitHub: " + ", ".join(missing))
           with ftplib.FTP_TLS(context=ssl.create_default_context(), timeout=30) as ftp:
               ftp.connect(os.environ["FTP_HOST"])
               ftp.login(os.environ["FTP_USERNAME"], os.environ["FTP_PASSWORD"])
