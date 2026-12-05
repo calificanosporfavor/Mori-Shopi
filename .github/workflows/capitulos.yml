@@ -1,0 +1,33 @@
+name: Sincronizar capítulos
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/capitulos.yml]
+permissions:
+  contents: write
+jobs:
+  importar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descargar y comprobar los capítulos
+        run: |
+          set -eu
+          mkdir -p capitulos
+          cd capitulos
+          for video in escoba llaves persiana; do
+            curl -fsSL --retry 3 "https://mori-shopi.quartzswan32.chatgpt.site/capitulos/$video.mp4" -o "$video.mp4"
+          done
+          sha256sum -c <<'HASHES'
+          53dd1678ef68d5c1b009f0e3bc0854cd91ea125927289daf072551c04fca5d64  escoba.mp4
+          886dd361965a18e891e77b6327e19ef00c499be59e348d513fd4c7b6edca8b56  llaves.mp4
+          dee4c681935435924c5fa05eb395d31bd201bf227be77c1fdd56ecceeb4aabe3  persiana.mp4
+          HASHES
+      - name: Guardar los videos en el sitio
+        run: |
+          git add capitulos
+          if ! git diff --cached --quiet; then
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Publicar los tres capítulos con audio"
+            git push origin HEAD:main
+          fi
