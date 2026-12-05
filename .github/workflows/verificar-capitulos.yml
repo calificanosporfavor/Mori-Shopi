@@ -8,6 +8,12 @@ permissions:
   contents: read
 jobs:
   movil:
+    strategy:
+      fail-fast: false
+      matrix:
+        site: ['https://morishopi.com/', 'https://calificanosporfavor.github.io/Mori-Shopi/']
+    env:
+      SITE: ${{ matrix.site }}
     runs-on: ubuntu-latest
     timeout-minutes: 7
     steps:
@@ -28,7 +34,8 @@ jobs:
                       self.entries.append([])
                   if tag == 'source':
                       self.entries[-1].append(dict(attrs)['src'])
-          url = 'https://morishopi.com/'
+          import os
+          url = os.environ['SITE']
           for _ in range(5):
               page = Videos()
               import re
@@ -58,7 +65,7 @@ jobs:
           import {chromium} from 'playwright';
           const browser=await chromium.launch();
           const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
-          await page.goto('https://morishopi.com/?prueba='+Date.now());
+          await page.goto(process.env.SITE+'?prueba='+Date.now());
           for(const card of await page.locator('.card').all()){
             await card.locator('summary').click();
             const video=card.locator('video');
