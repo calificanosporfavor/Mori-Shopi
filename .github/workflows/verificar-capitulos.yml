@@ -1,0 +1,68 @@
+name: Verificar capítulos publicados
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/verificar-capitulos.yml]
+permissions:
+  contents: read
+jobs:
+  movil:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - name: Comprobar video, audio y pausa en la web pública
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from urllib.request import Request, urlopen
+          from html.parser import HTMLParser
+          from urllib.parse import urljoin
+          import time, subprocess, json
+          class Videos(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.entries = []
+              def handle_starttag(self, tag, attrs):
+                  if tag == 'video':
+                      self.entries.append([])
+                  if tag == 'source':
+                      self.entries[-1].append(dict(attrs)['src'])
+          url = 'https://morishopi.com/'
+          for _ in range(12):
+              page = Videos()
+              page.feed(urlopen(url+'?revision='+str(time.time()), timeout=20).read().decode())
+              if len(page.entries) == 3: break
+              time.sleep(5)
+          assert len(page.entries) == 3, 'Faltan reproductores en el dominio'
+          for choices in page.entries:
+              for path in choices:
+                  try:
+                      media=urlopen(urljoin(url,path),timeout=30)
+                      assert media.headers.get_content_type()=='video/mp4'
+                      data=media.read()
+                      assert b'ftyp' in data[:32] and b'mp4a' in data and b'avc1' in data
+                      print(path, len(data), 'H.264 + AAC')
+                      break
+                  except Exception as e: print(type(e).__name__,path)
+              else: raise ValueError('Ninguna fuente reproduce')
+          PY
+          npm install --no-save playwright
+          npx playwright install chromium
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch();
+          const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+          await page.goto('https://morishopi.com/?prueba='+Date.now());
+          for(const card of await page.locator('.card').all()){
+            await card.locator('summary').click();
+            const video=card.locator('video');
+            await video.evaluate(player=>player.play());
+            await page.waitForFunction(()=>document.querySelector('.card[open] video')?.currentTime>.3);
+            const passed=await video.evaluate(v=>v.videoHeight>v.videoWidth && !v.muted && v.getBoundingClientRect().width<=innerWidth);
+            if(!passed)throw Error('Formato o sonido incorrectos');
+            await card.locator('summary').click();
+            await page.waitForFunction(()=>[...document.querySelectorAll('video')].every(v=>v.paused));
+          }
+          await browser.close();
+          JS
