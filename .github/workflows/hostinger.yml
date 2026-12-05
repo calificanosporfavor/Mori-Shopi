@@ -1,0 +1,47 @@
+name: Publicar en Hostinger
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [index.html, mori.svg]
+permissions:
+  contents: read
+concurrency:
+  group: mori-production
+  cancel-in-progress: false
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publicar en la cuenta FTPS de morishopi.com
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_DIRECTORY: ${{ vars.FTP_DIRECTORY }}
+        run: |
+          python3 - <<'PY'
+          import ftplib, os, ssl
+          from pathlib import Path
+          from uuid import uuid4
+          required = ["FTP_HOST", "FTP_USERNAME", "FTP_PASSWORD"]
+          if any(not os.environ.get(k) for k in required):
+              raise SystemExit("Configura los tres secretos FTPS de Hostinger para este repositorio.")
+          with ftplib.FTP_TLS(context=ssl.create_default_context(), timeout=30) as ftp:
+              ftp.connect(os.environ["FTP_HOST"])
+              ftp.login(os.environ["FTP_USERNAME"], os.environ["FTP_PASSWORD"])
+              ftp.prot_p()
+              ftp.cwd(os.environ.get("FTP_DIRECTORY") or "/")
+              for name in ["mori.svg", "index.html"]:
+                  staging = name + "." + uuid4().hex + ".tmp"
+                  with Path(name).open("rb") as source:
+                      ftp.storbinary("STOR " + staging, source)
+                  ftp.rename(staging, name)
+          PY
+      - name: Verificar el dominio público
+        run: |
+          curl --fail --silent --show-error --location --retry 3 "https://morishopi.com/?revision=$GITHUB_SHA" -o /tmp/mori-public.html
+          cmp index.html /tmp/mori-public.html
